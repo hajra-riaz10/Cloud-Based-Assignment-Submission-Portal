@@ -104,17 +104,19 @@ jobs:
           import xml.etree.ElementTree as ET
           import os
 
-          files = ["test-report/testreport.xml"]
-          total = passed = failed = 0
+          total = failed = skipped = 0
 
           try:
-              root = ET.parse(files[0]).getroot()
-              total = int(root.attrib.get("tests", 0))
-              failed = int(root.attrib.get("failures", 0)) + int(root.attrib.get("errors", 0))
-              skipped = int(root.attrib.get("skipped", 0))
-              passed = total - failed - skipped
-          except Exception:
-              skipped = 0
+              root = ET.parse("test-report/testreport.xml").getroot()
+              suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+              for s in suites:
+                  total += int(s.attrib.get("tests", 0))
+                  failed += int(s.attrib.get("failures", 0)) + int(s.attrib.get("errors", 0))
+                  skipped += int(s.attrib.get("skipped", 0))
+          except Exception as e:
+              print("Could not read report:", e)
+
+          passed = total - failed - skipped
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"total={total}\n")
