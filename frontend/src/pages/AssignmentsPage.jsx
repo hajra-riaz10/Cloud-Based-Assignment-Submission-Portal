@@ -34,8 +34,17 @@ export default function AssignmentsPage() {
       <PageHeader
         eyebrow={isStudent ? 'Your coursework' : 'Coursework you set'}
         title="Assignments"
-        actions={!isStudent && <Link className="btn btn--primary" to="/assignments/new">New assignment</Link>}
-      />
+     actions={
+  isStudent ? (
+    <Link className="btn btn--primary" to="/submit">
+      Submit Assignment Link
+    </Link>
+  ) : (
+    <Link className="btn btn--primary" to="/assignments/new">
+      New assignment
+    </Link>
+  )
+} />
 
       <div className="toolbar">
         <input

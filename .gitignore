@@ -39,3 +39,5 @@ Thumbs.db
 
 # ---- Generated test files ----
 sample_files/large_file.pdf
+testreport.xml
+testreport.json

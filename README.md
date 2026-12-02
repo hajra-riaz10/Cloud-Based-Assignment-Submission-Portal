@@ -464,9 +464,93 @@ Pre-signed direct uploads · Alembic migrations · Redis cache + distributed rat
 * Testing cloud code without paying for cloud (fakes, mocks, fault injection).
 * Deploying with PaaS, containers, serverless and CI/CD.
 
-## Author
+## Author & Course Project Info
 
-**Sadhanala Nischay Prasad**: Cloud Computing course project
-GitHub: [@SNischayPrasad](https://github.com/SNischayPrasad)
+* **Student Name:** Hajira Riaz
+* **Registration Number:** `SP23-BCS-018`
+* **Course:** CSC418 — DevOps for Cloud Computing
+* **GitHub Repository:** `https://github.com/hajra-riaz10/Cloud-Based-Assignment-Submission-Portal`
+
+---
+
+## Jenkins CI/CD Pipeline & Controller-Agent Setup (Assignment 3)
+
+This repository includes a complete Jenkins Continuous Integration workflow using a containerized **Jenkins Controller + Jenkins Agent** architecture and a host-side **Flask Local Report Receiver**.
+
+### 1. Unique Resource Naming (`sp23-bcs-018`)
+
+| Component | Name |
+|---|---|
+| Jenkins Controller Container | `sp23-bcs-018-jenkins-controller` |
+| Jenkins Agent Container | `sp23-bcs-018-jenkins-agent` |
+| Jenkins Agent Node & Label | `sp23-bcs-018-linux` |
+| Jenkins Pipeline Job | `sp23-bcs-018-assignment-pipeline` |
+| Controller Volume | `sp23-bcs-018-jenkins-home` |
+| Agent Workspace Volume | `sp23-bcs-018-agent-workspace` |
+| Docker Network | `sp23-bcs-018-jenkins-network` |
+
+### 2. Start the Local Flask Report Receiver (Outside Docker)
+
+Run the receiver on the host machine before triggering the Jenkins pipeline so it listens on `0.0.0.0:5001`:
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-dev.txt
+python local_report_receiver.py
+```
+
+The Jenkins Agent posts the generated JSON report (`testreport.json`) to `http://host.docker.internal:5001/report` after every build (including failed builds).
+
+### 3. Run Jenkins Controller and Agent in Docker
+
+Create the network, persistent volumes, build images, and run both containers with CPU and memory limits:
+
+```bash
+docker network create sp23-bcs-018-jenkins-network
+docker volume create sp23-bcs-018-jenkins-home
+docker volume create sp23-bcs-018-agent-workspace
+
+docker build -f Dockerfile.jenkins-controller -t sp23-bcs-018-jenkins-controller:latest .
+docker build -f Dockerfile.jenkins-agent -t sp23-bcs-018-jenkins-agent:latest .
+
+# Start Jenkins Controller (Built-in executors = 0, CPU=1.5, RAM=2g)
+docker run -d \
+  --name sp23-bcs-018-jenkins-controller \
+  --network sp23-bcs-018-jenkins-network \
+  --cpus="1.5" --memory="2g" \
+  -p 8080:8080 -p 50000:50000 \
+  -v sp23-bcs-018-jenkins-home:/var/jenkins_home \
+  sp23-bcs-018-jenkins-controller:latest
+```
+
+Retrieve the agent secret from Jenkins (`Manage Jenkins -> Nodes -> sp23-bcs-018-linux`), then start the Agent container (`CPU=1.0, RAM=1g`):
+
+```bash
+docker run -d \
+  --name sp23-bcs-018-jenkins-agent \
+  --network sp23-bcs-018-jenkins-network \
+  --add-host=host.docker.internal:host-gateway \
+  --cpus="1.0" --memory="1g" \
+  -v sp23-bcs-018-agent-workspace:/home/jenkins/agent \
+  -e JENKINS_URL=http://sp23-bcs-018-jenkins-controller:8080 \
+  -e JENKINS_AGENT_NAME=sp23-bcs-018-linux \
+  -e JENKINS_AGENT_WORKDIR=/home/jenkins/agent \
+  -e JENKINS_WEB_SOCKET=true \
+  -e JENKINS_SECRET=<AGENT_SECRET> \
+  sp23-bcs-018-jenkins-agent:latest
+```
+
+### 4. Pipeline Stages (`Jenkinsfile`)
+
+The `Jenkinsfile` runs exclusively on `sp23-bcs-018-linux` and triggers automatically via **Jenkins SCM Polling** (`* * * * *`):
+
+1. **Checkout** — Checks out the triggering GitHub revision.
+2. **Environment Check** — Prints `JOB_NAME`, `BUILD_NUMBER`, `NODE_NAME`, and Python/Git versions.
+3. **Install Dependencies** — Installs Python packages from `requirements-dev.txt` in `.venv`.
+4. **Test** — Runs `pytest -v --junitxml=testreport.xml` (marks build `FAILURE` if any test fails, while still allowing reporting stages to run).
+5. **Generate Report** — Converts `testreport.xml` into `testreport.json` with exact pass/fail counts.
+6. **Archive Artifacts** — Archives `testreport.json` and `testreport.xml` in Jenkins.
+7. **Send Report** — POSTs `testreport.json` to `http://host.docker.internal:5001/report`.
 
 *All users, courses and assignments in this repository are fictional.*

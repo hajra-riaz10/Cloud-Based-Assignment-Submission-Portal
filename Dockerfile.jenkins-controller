@@ -1,0 +1,13 @@
+FROM jenkins/jenkins:lts
+
+ENV JAVA_OPTS="-Djenkins.install.runSetupWizard=false"
+
+RUN jenkins-plugin-cli --plugins \
+    git \
+    workflow-aggregator \
+    pipeline-stage-view \
+    junit \
+    timestamper \
+    ws-cleanup
+
+COPY jenkins-init/01-setup.groovy /usr/share/jenkins/ref/init.groovy.d/01-setup.groovy

@@ -1,54 +1,67 @@
+"""Local Flask report receiver for Jenkins CI pipeline reports.
 
+Runs on the host machine outside Docker, listening on 0.0.0.0:5001, and
+accepts JSON test reports posted by the Jenkins Agent to:
+    http://host.docker.internal:5001/report
+"""
+
+from datetime import datetime, timezone
 import json
-import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-TOKEN = os.environ.get("REPORT_RECEIVER_TOKEN")
-OUTPUT_FILE = Path(__file__).resolve().parent / "testreport.json"
+from flask import Flask, jsonify, request
+
+app = Flask(__name__)
+
+BASE_DIR = Path(__file__).resolve().parent
+OUTPUT_FILE = BASE_DIR / "testreport.json"
 
 
-class ReportReceiver(BaseHTTPRequestHandler):
-    def do_POST(self):
-        if self.path != "/report":
-            self.send_error(404, "Endpoint not found")
-            return
+@app.route("/report", methods=["POST"])
+def receive_report():
+    report = request.get_json(silent=True)
+    if not isinstance(report, dict):
+        return jsonify({"error": "Request body must be a valid JSON object"}), 400
 
-        if not TOKEN or self.headers.get("Authorization") != f"Bearer {TOKEN}":
-            self.send_error(401, "Unauthorized")
-            return
+    report["received_at"] = datetime.now(timezone.utc).isoformat()
 
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            report = json.loads(self.rfile.read(length).decode("utf-8"))
+    OUTPUT_FILE.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
 
-            if not isinstance(report, dict):
-                raise ValueError("Report must be a JSON object")
+    print("\n" + "=" * 60)
+    print("Received Jenkins Build Report")
+    print(f"  Job Name       : {report.get('job_name', 'unknown')}")
+    print(f"  Build Number   : {report.get('build_number', 'unknown')}")
+    print(f"  Agent Node     : {report.get('agent_name', 'unknown')}")
+    print(f"  Commit SHA     : {report.get('commit_sha', 'unknown')}")
+    print(f"  Total Tests    : {report.get('total_tests', 0)}")
+    print(f"  Passed Tests   : {report.get('passed_tests', 0)}")
+    print(f"  Failed Tests   : {report.get('failed_tests', 0)}")
+    print(f"  Overall Status : {report.get('overall_status', 'unknown').upper()}")
+    print(f"  Saved To       : {OUTPUT_FILE}")
+    print("=" * 60 + "\n", flush=True)
 
-            OUTPUT_FILE.write_text(
-                json.dumps(report, indent=2, ensure_ascii=False),
-                encoding="utf-8"
-            )
+    return jsonify({
+        "status": "received",
+        "message": "Report saved successfully",
+        "overall_status": report.get("overall_status"),
+        "passed_tests": report.get("passed_tests"),
+        "failed_tests": report.get("failed_tests"),
+    }), 200
 
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(b'{"message":"Report saved successfully"}')
 
-            print(f"Report saved to: {OUTPUT_FILE}")
-
-        except (ValueError, json.JSONDecodeError) as error:
-            self.send_error(400, str(error))
-
-    def log_message(self, format, *args):
-        print("%s - %s" % (self.address_string(), format % args))
+@app.route("/report", methods=["GET"])
+@app.route("/", methods=["GET"])
+def view_latest_report():
+    if not OUTPUT_FILE.exists():
+        return jsonify({"message": "No report received yet."}), 200
+    data = json.loads(OUTPUT_FILE.read_text(encoding="utf-8"))
+    return jsonify(data), 200
 
 
 if __name__ == "__main__":
-    if not TOKEN:
-        raise SystemExit("Set REPORT_RECEIVER_TOKEN before starting the receiver.")
-
-    server = HTTPServer(("127.0.0.1", 8765), ReportReceiver)
-    print("Local report receiver running at http://127.0.0.1:8765")
-    print("Keep this window open.")
-    server.serve_forever()
+    print("Starting Flask Local Report Receiver on http://0.0.0.0:5001/report")
+    print("Waiting for Jenkins Agent reports...")
+    app.run(host="0.0.0.0", port=5001)

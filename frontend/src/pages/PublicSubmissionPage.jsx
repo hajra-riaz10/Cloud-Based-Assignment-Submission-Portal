@@ -32,38 +32,89 @@ export default function PublicSubmissionPage() {
     loadSubmissions();
   }, []);
 
-  function handleChange(event) {
-    setForm({ ...form, [event.target.name]: event.target.value });
+ 
+function handleChange(event) {
+  setForm({ ...form, [event.target.name]: event.target.value });
+  setMessage('');
+  setError('');
+}
+
+
+async function handleSubmit(event) {
+  event.preventDefault();
+
+  setMessage('');
+  setError('');
+
+  const studentName = form.student_name.trim();
+  const registrationNumber = form.registration_number.trim().toUpperCase();
+  const assignmentTitle = form.assignment_title.trim();
+  const submissionUrl = form.submission_url.trim();
+
+  // 1. Empty field validation
+  if (!studentName || !registrationNumber || !assignmentTitle || !submissionUrl) {
+    setError('All fields are required.');
+    return;
   }
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setMessage('');
-    setError('');
-    setSaving(true);
+  // 2. Registration number validation
+  // Example: FA22-BCS-001
+  const registrationPattern = /^(FA|SP|SU)\d{2}-[A-Z]{2,5}-\d{3}$/;
 
-    try {
-      await api.post('/url-submissions/', {
-        student_name: form.student_name.trim(),
-        registration_number: form.registration_number.trim(),
-        assignment_title: form.assignment_title.trim(),
-        submission_url: form.submission_url.trim(),
-      });
-
-      setMessage('Submission saved successfully!');
-      setForm(emptyForm);
-      await loadSubmissions();
-    } catch (err) {
-      const detail = err.response?.data?.detail;
-      setError(
-        typeof detail === 'string'
-          ? detail
-          : 'Submission failed. Please check your details and URL.'
-      );
-    } finally {
-      setSaving(false);
-    }
+  if (!registrationPattern.test(registrationNumber)) {
+    setError('Invalid Registration Number. Use format: FA22-BCS-001');
+    return;
   }
+
+  // 3. URL validation
+  
+  // URL validation
+  let validUrl;
+
+  try {
+    validUrl = new URL(submissionUrl);
+  } catch {
+    setError('Invalid URL! Please enter a URL like https://github.com/username/project');
+    return;
+  }
+
+  const validDomain =
+    /^(https?:\/\/)([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/.*)?$/.test(submissionUrl);
+
+  if (!validDomain) {
+    setError('Invalid URL! Correct format: https://github.com/username/project');
+    return;
+  }
+
+  // 4. Save only if all validations pass
+  setSaving(true);
+
+  try {
+    await api.post('/url-submissions/', {
+      student_name: studentName,
+      registration_number: registrationNumber,
+      assignment_title: assignmentTitle,
+      submission_url: submissionUrl,
+    });
+
+    setMessage('Submission saved successfully!');
+    setForm(emptyForm);
+    await loadSubmissions();
+
+  } catch (err) {
+    const detail = err.response?.data?.detail;
+
+    setError(
+      typeof detail === 'string'
+        ? detail
+        : 'Submission failed. Please check your details.'
+    );
+  } finally {
+    setSaving(false);
+  }
+}
+
+
 
   return (
     <main style={styles.page}>
@@ -75,7 +126,7 @@ export default function PublicSubmissionPage() {
           </p>
         </header>
 
-        <form onSubmit={handleSubmit} style={styles.form}>
+      <form onSubmit={handleSubmit} style={styles.form} noValidate>
           <label style={styles.label}>
             Student Name
             <input
@@ -119,7 +170,7 @@ export default function PublicSubmissionPage() {
             Submission URL
             <input
               style={styles.input}
-              type="url"
+              type="text"
               name="submission_url"
               value={form.submission_url}
               onChange={handleChange}
