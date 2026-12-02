@@ -5,10 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 class UrlSubmissionCreate(BaseModel):
     student_name: str = Field(min_length=1, max_length=150)
-    # Deliberate defect (Task 6): allow empty registration_number and unvalidated URL
-    registration_number: str = Field(default="", max_length=50)
+    registration_number: str = Field(min_length=1, max_length=50)
     assignment_title: str = Field(min_length=1, max_length=200)
-    submission_url: str
+    submission_url: HttpUrl
 
     model_config = ConfigDict(str_strip_whitespace=True)
 

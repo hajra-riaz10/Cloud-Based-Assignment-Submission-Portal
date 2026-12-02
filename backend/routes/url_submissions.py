@@ -27,12 +27,11 @@ def create_url_submission(
     if not student_name:
         raise HTTPException(status_code=422, detail="Student name is required.")
 
-    # Deliberate defect (Task 6): registration number validation disabled
-    # if not registration_number:
-    #     raise HTTPException(
-    #         status_code=422,
-    #         detail="Registration number is required.",
-    #     )
+    if not registration_number:
+        raise HTTPException(
+            status_code=422,
+            detail="Registration number is required.",
+        )
 
     if not assignment_title:
         raise HTTPException(
